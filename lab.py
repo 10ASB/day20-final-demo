@@ -1,11 +1,17 @@
-# Final demo metric report utility
-# Standard library only
+"""Export the Day 20 MVTec image-level report to stdout as JSON."""
 import json
-def report(tp,tn,fp,fn):
-    if any(n<0 for n in (tp,tn,fp,fn)): raise ValueError("Counts must be nonnegative")
-    def ratio(a,b): return a/b if b else 0.0
-    return {"accuracy":ratio(tp+tn,tp+tn+fp+fn),"precision":ratio(tp,tp+fp),"recall":ratio(tp,tp+fn),"f1":ratio(2*tp,2*tp+fp+fn)}
-if __name__=="__main__":
-    result=report(7,34,1,2)
-    print(json.dumps({"example":"illustrative counts","metrics":result},indent=2))
-    assert abs(result["accuracy"]-41/44)<1e-9
+import numpy as np
+from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score
+
+data = np.load('mvtec_model.npz', allow_pickle=False)
+truth, scores = data['truth'], data['scores']
+labels = scores > data['threshold']
+print(json.dumps({
+    'dataset': 'MVTec AD glass bottle',
+    'test_size': len(scores),
+    'threshold': float(data['threshold']),
+    'matrix_good_first': confusion_matrix(truth, labels).tolist(),
+    'roc_auc': float(roc_auc_score(truth, scores)),
+    'metrics': classification_report(truth, labels, target_names=['Good','Anomaly'],
+                                     output_dict=True, zero_division=0)
+}, indent=2))
