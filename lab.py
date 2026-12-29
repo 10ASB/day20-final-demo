@@ -6,10 +6,28 @@ from sklearn.metrics import classification_report, confusion_matrix, roc_auc_sco
 
 data = np.load('mvtec_model.npz', allow_pickle=False)
 truth, scores = data['truth'], data['scores']
-labels = scores > data['threshold']
+threshold = data['threshold'].item()
+if not np.isfinite(threshold) or not np.isfinite(scores).all():
+    raise ValueError('Nonfinite scores or threshold in the saved model')
+if truth.shape != (83,) or scores.shape != truth.shape or truth.dtype != np.bool_ or truth.sum() != 63:
+    raise ValueError('Expected the official test split with 20 good and 63 anomalous images')
+labels = scores > threshold
 def interval(correct, total):
     bounds = binomtest(int(correct), int(total)).proportion_ci(.95, method='exact')
     return [float(bounds.low), float(bounds.high)]
+
+
+groups = np.array([name.split('/')[1] for name in data['names']])
+if not np.array_equal(groups != 'good', truth):
+    raise ValueError('Saved paths disagree with the ground truth')
+breakdown = {}
+for name, count in [('broken_large', 20), ('broken_small', 22), ('contamination', 21)]:
+    detected = labels[groups == name]
+    if len(detected) != count:
+        raise ValueError(f'Unexpected support for {name}')
+    hits = int(detected.sum())
+    breakdown[name] = {'support': count, 'detected': hits, 'missed': count-hits,
+                       'recall': hits/count, 'recall_ci95': interval(hits, count)}
 
 
 tn, fp, fn, tp = confusion_matrix(truth, labels, labels=[False, True]).ravel()
@@ -22,7 +40,8 @@ print(json.dumps({
     'scope': 'Binomial intervals assume independent examples. Camera and product changes are outside this estimate.',
     'dataset': 'MVTec AD glass bottle',
     'test_size': len(scores),
-    'threshold': float(data['threshold']),
+    'threshold': float(threshold),
+    'defect_breakdown': breakdown,
     'matrix_good_first': confusion_matrix(truth, labels).tolist(),
     'roc_auc': float(roc_auc_score(truth, scores)),
     'metrics': classification_report(truth, labels, target_names=['Good','Anomaly'],
