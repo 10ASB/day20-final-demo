@@ -31,7 +31,15 @@ for name, count in [('broken_large', 20), ('broken_small', 22), ('contamination'
 
 
 tn, fp, fn, tp = confusion_matrix(truth, labels, labels=[False, True]).ravel()
+# Rank by absolute distance to the decision boundary. Positive margins flag anomalies.
+margins = scores - threshold
+names = data['names'].tolist()
+review = [{'path': names[i], 'margin': float(margins[i]),
+           'actual_anomaly': bool(truth[i]), 'predicted_anomaly': bool(labels[i])}
+          for i in np.argsort(np.abs(margins), kind='stable')]
 print(json.dumps({
+    'closest_to_threshold': review[:5],
+    'errors': [row for row in review if row['actual_anomaly'] != row['predicted_anomaly']],
     'exact_95_percent_intervals': {
         'accuracy': interval(tn+tp, len(truth)),
         'anomaly_recall': interval(tp, tp+fn),
