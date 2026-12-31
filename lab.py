@@ -17,11 +17,18 @@ def interval(correct, total):
     return [float(bounds.low), float(bounds.high)]
 
 
-groups = np.array([name.split('/')[1] for name in data['names']])
+counts = {'good': 20, 'broken_large': 20, 'broken_small': 22, 'contamination': 21}
+expected = {f'test/{group}/{i:03d}.png' for group, count in counts.items() for i in range(count)}
+names = data['names'].tolist()
+if data['names'].shape != (83,) or set(names) != expected:
+    raise ValueError('Expected every official test image exactly once')
+groups = np.array([name.split('/')[1] for name in names])
 if not np.array_equal(groups != 'good', truth):
     raise ValueError('Saved paths disagree with the ground truth')
 breakdown = {}
-for name, count in [('broken_large', 20), ('broken_small', 22), ('contamination', 21)]:
+for name, count in counts.items():
+    if name == 'good':
+        continue
     detected = labels[groups == name]
     if len(detected) != count:
         raise ValueError(f'Unexpected support for {name}')
@@ -33,7 +40,6 @@ for name, count in [('broken_large', 20), ('broken_small', 22), ('contamination'
 tn, fp, fn, tp = confusion_matrix(truth, labels, labels=[False, True]).ravel()
 # Rank by absolute distance to the decision boundary. Positive margins flag anomalies.
 margins = scores - threshold
-names = data['names'].tolist()
 review = [{'path': names[i], 'margin': float(margins[i]),
            'actual_anomaly': bool(truth[i]), 'predicted_anomaly': bool(labels[i])}
           for i in np.argsort(np.abs(margins), kind='stable')]
