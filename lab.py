@@ -43,7 +43,16 @@ margins = scores - threshold
 review = [{'path': names[i], 'margin': float(margins[i]),
            'actual_anomaly': bool(truth[i]), 'predicted_anomaly': bool(labels[i])}
           for i in np.argsort(np.abs(margins), kind='stable')]
+# Average precision uses all score thresholds. Its no-skill reference is prevalence.
+from sklearn.metrics import average_precision_score
 print(json.dumps({
+    'anomaly_average_precision': float(average_precision_score(truth, scores)),
+    'anomaly_prevalence': float(truth.mean()),
+    'score_ranges': {
+        group: {'min': float(scores[groups == group].min()),
+                'max': float(scores[groups == group].max())}
+        for group in counts
+    },
     'closest_to_threshold': review[:5],
     'errors': [row for row in review if row['actual_anomaly'] != row['predicted_anomaly']],
     'exact_95_percent_intervals': {
